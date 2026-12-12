@@ -15,3 +15,10 @@ Every release also gets the standing checks:
 ### #123: short name
 - [ ] concrete step and what should happen
 -->
+
+### sc.gamedata --wikelo: Wikelo's contracts
+- [ ] `sc.gamedata <Data.p4k> --wikelo wikelo_contracts.json --game-version <build>` writes the file and exits 0 without writing `game_data.json`.
+- [ ] On 4.10.201.48085 it lists 71 contracts with 302 hand-ins, every contract titled, and no `notForRelease` or untitled test contract.
+- [ ] "Now make Polaris. Short Time Deal." rewards the RSI Polaris Wikelo Special; "Most Special Wolf" needs Very Good Customer and "Special Idris For Killing" Very Best Customer.
+- [ ] "Trade Merc Scrip for Favors?" asks for 50 MG Scrip and gives 1 Wikelo Favor; order names come from global.ini (no `@item_Name...` keys left).
+- [ ] A normal run without `--wikelo` still writes `game_data.json` as before.
