@@ -46,6 +46,17 @@ namespace sc.gamedata
 			var loc = LoadLocalization(opts.BaseIniPath);
 			Console.WriteLine($"Localization keys: {loc.Count}");
 
+			// --wikelo: write Wikelo's contracts and stop; no game_data.json.
+			if (!String.IsNullOrEmpty(opts.WikeloPath))
+			{
+				var wikelo = WikeloExtractor.Extract(df, loc);
+				wikelo.game_version = opts.GameVersion;
+				Console.WriteLine($"Wikelo contracts: {wikelo.contracts.Count} "
+					+ $"({wikelo.contracts.Sum(c => c.orders.Count)} hand-ins)");
+				WriteJson(opts.WikeloPath!, wikelo);
+				return 0;
+			}
+
 			// Pass 1: ammo records → guid → damage profile (used by guns).
 			var extractSw = System.Diagnostics.Stopwatch.StartNew();
 			var ammoMap = AmmoExtractor.Extract(df);
@@ -163,17 +174,23 @@ namespace sc.gamedata
 				racks = racks,
 			};
 
-			var json = JsonSerializer.Serialize(output, new JsonSerializerOptions
+			WriteJson(opts.OutputPath, output);
+			return 0;
+		}
+
+		private static void WriteJson<T>(String path, T value)
+		{
+			var json = JsonSerializer.Serialize(value, new JsonSerializerOptions
 			{
 				WriteIndented = true,
 				Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
 				DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
 			});
 
-			Directory.CreateDirectory(Path.GetDirectoryName(opts.OutputPath)!);
-			File.WriteAllText(opts.OutputPath, json + Environment.NewLine, new UTF8Encoding(false));
-			Console.WriteLine($"Wrote {opts.OutputPath} ({new FileInfo(opts.OutputPath).Length / 1024.0:F1} KiB)");
-			return 0;
+			var dir = Path.GetDirectoryName(Path.GetFullPath(path));
+			if (!String.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+			File.WriteAllText(path, json + Environment.NewLine, new UTF8Encoding(false));
+			Console.WriteLine($"Wrote {path} ({new FileInfo(path).Length / 1024.0:F1} KiB)");
 		}
 
 		// Resolves --p4k or --dcb into a seekable stream over Game2.dcb. For
@@ -237,7 +254,12 @@ namespace sc.gamedata
 				var line = raw.TrimEnd('\r', '\n');
 				var eq = line.IndexOf('=');
 				if (eq <= 0) continue;
-				loc[line.Substring(0, eq)] = line.Substring(eq + 1);
+				var key = line.Substring(0, eq);
+				loc[key] = line.Substring(eq + 1);
+				// Some keys carry a suffix after a comma ("X_Name,P=..."), while
+				// records reference the bare key; index it under that too.
+				var comma = key.IndexOf(',');
+				if (comma > 0) loc.TryAdd(key.Substring(0, comma), line.Substring(eq + 1));
 			}
 			return loc;
 		}
@@ -251,6 +273,8 @@ namespace sc.gamedata
 		public String OutputPath = "game_data.json";
 		public String? OverlayPath;
 		public String? Channel;
+		public String? WikeloPath;
+		public String? GameVersion;
 
 		public static CliOptions? Parse(String[] args)
 		{
@@ -270,6 +294,8 @@ namespace sc.gamedata
 					case "--output": o.OutputPath = args[++i]; break;
 					case "--overlay": o.OverlayPath = args[++i]; break;
 					case "--channel": o.Channel = args[++i]; break;
+					case "--wikelo": o.WikeloPath = args[++i]; break;
+					case "--game-version": o.GameVersion = args[++i]; break;
 					default:
 						Console.Error.WriteLine($"Unknown arg: {args[i]}");
 						PrintUsage();
@@ -292,6 +318,7 @@ namespace sc.gamedata
 			Console.Error.WriteLine("                   [--output <game_data.json>]");
 			Console.Error.WriteLine("                   [--overlay <previous-game_data.json>]");
 			Console.Error.WriteLine("                   [--channel LIVE|PTU|EPTU]");
+			Console.Error.WriteLine("                   [--wikelo <wikelo_contracts.json> [--game-version <build>]]");
 			Console.Error.WriteLine();
 			Console.Error.WriteLine("Builds a battlestations-shaped game_data.json from CIG's DataForge");
 			Console.Error.WriteLine("database. With --p4k, Game2.dcb is streamed out of the archive in");
@@ -299,6 +326,8 @@ namespace sc.gamedata
 			Console.Error.WriteLine("(size_class, mass, agility, thrust_capacity, scm_speed, etc.) from a");
 			Console.Error.WriteLine("previous game_data.json onto matching vehicle ids — useful for PTU");
 			Console.Error.WriteLine("builds where the per-ship physics XMLs aren't yet parsed.");
+			Console.Error.WriteLine("--wikelo writes Wikelo's contracts (hand-ins, rewards, reputation) for");
+			Console.Error.WriteLine("the RK website's Warehouse instead of game_data.json.");
 		}
 	}
 }
