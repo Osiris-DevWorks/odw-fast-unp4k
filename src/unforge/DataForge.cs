@@ -18,12 +18,21 @@ namespace unforge
 	{
 		public Boolean IsLegacy;
 		public Boolean FollowReferences { get => DataForge.MaxReferenceDepth > this.StructStack.Count; }
-		public Boolean FollowWeakPointers { get; } = false;
+		public Boolean FollowWeakPointers { get => this._weakPointerDepth == 0 || (!this._nameNestedWeakPointers && this._weakPointersFollowed < DataForge.MaxWeakPointers); }
 		public Boolean FollowStrongPointers { get => DataForge.MaxPointerDepth > this.RecordStack.Count; }
 
 		public static Int32 MaxReferenceDepth { get; set; } = 1;
 		public static Int32 MaxPointerDepth { get; set; } = 100;
 		public static Int32 MaxNodes { get; set; } = 10000;
+
+		// How many entries of weak pointer lists one record may follow. A list writes
+		// out every struct it points at, so structs whose lists name each other are
+		// written once for every order they can come in: eight stops of one contract
+		// in Star Citizen 5.0.0 made a 4.9 GB file. A record that reaches this limit
+		// is read again with the lists inside a followed struct written as names, the
+		// way a single weak pointer always is. On LIVE 5.0.0 the next busiest record
+		// follows 2,343.
+		public static Int32 MaxWeakPointers { get; set; } = 10000;
 
 		public Int32 FileVersion { get; }
 		public Int64 Length { get => this.BaseStream.Length; }
@@ -106,9 +115,9 @@ namespace unforge
 		}
 
 		// A fork reads the same bytes through a stream of its own, with its own
-		// RecordStack and StructStack, and shares everything else. The shared
-		// definitions fill their name and property caches on first use, so
-		// Save calls FillLazyFields before it forks, and the forks only read
+		// RecordStack, StructStack and weak pointer counts, and shares everything
+		// else. The shared definitions fill their name and property caches on first
+		// use, so Save calls FillLazyFields before it forks, and the forks only read
 		// them. Forks can read in parallel without a lock because every read
 		// passes its reader down (DataForgeRecordDefinition.ReadAsXml and the
 		// struct definition's read methods) rather than reading the stream
@@ -521,6 +530,31 @@ namespace unforge
 			}
 		}
 
+		private Int32 _weakPointerDepth;         // followed lists around the struct being read
+		private Int32 _weakPointersFollowed;     // entries the record has followed so far
+		private Boolean _nameNestedWeakPointers; // the record reached MaxWeakPointers
+
+		// Reads the struct an entry of a weak pointer list points at, or only its name
+		// where the list may not be followed.
+		internal XmlElement ReadWeakPointerAsXml(XmlNode parentNode, DataForgePointer pointer)
+		{
+			var name = this.ReadDataMappingAtIndex(pointer.StructIndex).Name;
+
+			if (!this.FollowWeakPointers) return parentNode.CreateElementWithValue(name, $"{name}[{pointer.VariantIndex:X4}]");
+
+			this._weakPointersFollowed++;
+			this._weakPointerDepth++;
+
+			try
+			{
+				return this.ReadStructAtIndexAsXml(parentNode.OwnerDocument.CreateElement(name), pointer.StructIndex, pointer.VariantIndex);
+			}
+			finally
+			{
+				this._weakPointerDepth--;
+			}
+		}
+
 		public XmlElement ReadStructAsXml(XmlElement xmlNode, DataForgeStructDefinition dataStruct)
 		{
 			var i = 0;
@@ -605,6 +639,29 @@ namespace unforge
 		public HashSet<Int32> RecordStack { get; set; } = new HashSet<Int32>();
 
 		public XmlElement ReadRecordAtIndexAsXml(XmlNode xmlNode, Int32 recordIndex)
+		{
+			// A record read through a reference counts towards the one that refers to it.
+			if (this.RecordStack.Count > 0) return this.ReadRecordOnceAsXml(xmlNode, recordIndex);
+
+			this._weakPointersFollowed = 0;
+
+			var element = this.ReadRecordOnceAsXml(xmlNode, recordIndex);
+
+			if (this._weakPointersFollowed < DataForge.MaxWeakPointers) return element;
+
+			try
+			{
+				this._nameNestedWeakPointers = true;
+
+				return this.ReadRecordOnceAsXml(xmlNode, recordIndex);
+			}
+			finally
+			{
+				this._nameNestedWeakPointers = false;
+			}
+		}
+
+		private XmlElement ReadRecordOnceAsXml(XmlNode xmlNode, Int32 recordIndex)
 		{
 			var position = this.Position;
 

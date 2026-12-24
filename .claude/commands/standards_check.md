@@ -21,7 +21,7 @@ Each check carries a severity:
 - **DebugType in Release** *(Major)*: new or modified `.csproj` files that set `DebugType` to anything other than `none` in Release configuration. All projects use `DebugType=none` in Release — the CI also strips any PDBs that slip through.
 - **Target framework consistency** *(Major)*: new `.csproj` files that don't multi-target `net6.0;net8.0;net10.0` like all other projects in the solution.
 - **Linux build compatibility** *(Major)*: changes to `unp4k.fs` that would affect Linux builds — `unp4k.fs` is Windows-only (Dokan) and is excluded from Linux CI. New executables must consider the Linux publish flags (`--no-self-contained -p:UseAppHost=false -p:PublishSingleFile=false`).
-- **Max* recursion guards** *(Major)*: changes to the static `MaxReferenceDepth`, `MaxPointerDepth`, or `MaxNodes` properties on `DataForge`, or new code that bypasses them. These guard against stack overflows when DataForge records reference each other cyclically.
+- **Max* recursion guards** *(Major)*: changes to the static `MaxReferenceDepth`, `MaxPointerDepth`, `MaxNodes`, or `MaxWeakPointers` properties on `DataForge`, or new code that bypasses them. These guard against stack overflows, and records that multiply into gigabytes, when DataForge records reference each other cyclically.
 - **Indentation** *(Minor)*: `.editorconfig` mandates **tabs** with `indent_size = 4` for C# and 2 for `.csproj`/XML. Flag space-indented C# or tab-indented XML.
 
 ## Code duplication / DRY

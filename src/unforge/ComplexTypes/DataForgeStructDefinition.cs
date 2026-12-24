@@ -257,13 +257,7 @@ namespace unforge
 					case EDataType.varLocale: return parentNode.CreateElementWithValue($"LocID", reader.ReadLocaleAtIndex(firstIndex + offset).Value);
 					case EDataType.varEnum: return parentNode.CreateElementWithValue($"Enum", reader.ReadEnumValueAtIndex(firstIndex + offset).Value);
 
-					case EDataType.varWeakPointer:
-						{
-							var pointer = reader.ReadWeakPointerAtIndex(offset + firstIndex);
-							var dataMapping = reader.ReadDataMappingAtIndex(pointer.StructIndex);
-
-							return reader.ReadStructAtIndexAsXml(parentNode.OwnerDocument.CreateElement(dataMapping.Name), pointer.StructIndex, pointer.VariantIndex);
-						}
+					case EDataType.varWeakPointer: return reader.ReadWeakPointerAsXml(parentNode, reader.ReadWeakPointerAtIndex(offset + firstIndex));
 					case EDataType.varStrongPointer:
 						{
 							var pointer = reader.ReadStrongPointerAtIndex(offset + firstIndex);
